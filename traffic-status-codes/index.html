@@ -3,12 +3,153 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>D3 Stacked Bar Chart</title>
+    <title>Traffic Status Codes</title>
     <link rel="stylesheet" href="main.css" />
-    <script src="https://d3js.org/d3.v6.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
   </head>
   <body>
-    <svg width="960" height="500"></svg>
-    <script src="main.js"></script>
+    <div class="app">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Pi-hole query outcomes</p>
+          <h1>Traffic Status Codes</h1>
+          <p class="subtitle">
+            How Pi-hole handled every DNS query: answered from cache, forwarded
+            upstream, blocked, or something in between.
+          </p>
+        </div>
+        <p class="source" id="source-note">Loading…</p>
+      </header>
+
+      <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+      <section class="panel" aria-labelledby="mix-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="mix-title">Status mix</h2>
+            <p class="panel-note">Share of all queries, grouped by outcome. Click a segment for details.</p>
+          </div>
+        </div>
+        <div class="mix-bar" id="mix-bar"></div>
+        <div class="mix-groups" id="mix-groups"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="chart-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="chart-title">Statuses over time</h2>
+            <p class="panel-note" id="chart-note"></p>
+          </div>
+          <div class="controls">
+            <div class="control">
+              <span>Across</span>
+              <div class="segmented" id="axis-control" role="group" aria-label="Across">
+                <button type="button" data-value="hour">Hour of day</button>
+                <button type="button" data-value="weekday">Day of week</button>
+                <button type="button" data-value="day">Calendar day</button>
+              </div>
+            </div>
+            <div class="control">
+              <span>Values</span>
+              <div class="segmented" id="mode-control" role="group" aria-label="Values">
+                <button type="button" data-value="total">Total</button>
+                <button type="button" data-value="average">Per day</button>
+                <button type="button" data-value="share">Share</button>
+              </div>
+            </div>
+            <div class="control">
+              <span>Color by</span>
+              <div class="segmented" id="grouping-control" role="group" aria-label="Color by">
+                <button type="button" data-value="status">Status</button>
+                <button type="button" data-value="group">Outcome</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="legend" id="legend" aria-label="Legend"></div>
+        <div class="chart" id="main-chart"></div>
+        <p class="hint" id="chart-hint"></p>
+      </section>
+
+      <main class="layout">
+        <section class="panel table-panel" aria-labelledby="table-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="table-title">Every status</h2>
+              <p class="panel-note">
+                Click a row for details. Untick a row to hide it from the chart.
+              </p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="status-table" id="status-table">
+              <thead>
+                <tr>
+                  <th class="col-toggle"><span class="sr-only">Show</span></th>
+                  <th data-sort="code" class="num">Code</th>
+                  <th data-sort="label">Status</th>
+                  <th data-sort="group">Outcome</th>
+                  <th data-sort="count" class="num">Queries</th>
+                  <th data-sort="count">Share</th>
+                  <th data-sort="perDay" class="num">Per day</th>
+                  <th data-sort="domains" class="num">Domains</th>
+                  <th data-sort="reply" class="num">Median reply</th>
+                  <th>By hour</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <aside class="panel details" id="details" aria-live="polite"></aside>
+      </main>
+
+      <section class="panel" aria-labelledby="heat-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="heat-title">Weekly rhythm</h2>
+            <p class="panel-note">Each cell is one hour of one weekday, averaged across the whole range.</p>
+          </div>
+          <label class="control">
+            <span>Show</span>
+            <select id="heat-metric"></select>
+          </label>
+        </div>
+        <div class="heatmap" id="heatmap"></div>
+        <div class="heat-legend" id="heat-legend"></div>
+      </section>
+
+      <footer class="notes">
+        <h2>About this data</h2>
+        <ul>
+          <li>
+            Status codes come from the <code>status</code> column of Pi-hole's
+            FTL query database. <b>Allowed</b> covers forwarded and cached
+            answers, <b>Blocked</b> covers every gravity, regex, exact, CNAME,
+            upstream and special-domain block, and <b>Other</b> covers retries,
+            duplicates and unknown outcomes.
+          </li>
+          <li>
+            <b>Cache hit rate</b> is cached plus stale-cached answers divided by
+            those plus forwarded queries. Blocked queries are left out.
+          </li>
+          <li>
+            <b>Per day</b> divides each bucket by the number of days it
+            covers, so weekdays that occur more often do not look busier.
+          </li>
+          <li>
+            The dashed line on the main chart is the block rate across all
+            statuses, including any hidden from the chart.
+          </li>
+          <li>
+            Hours and days use the local time zone of the machine that ran
+            <code>app.py</code>.
+          </li>
+        </ul>
+      </footer>
+    </div>
+    <div class="tooltip" id="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

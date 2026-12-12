@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DNS Domain Search</title>
+    <link rel="stylesheet" href="main.css" />
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Pi-hole domain explorer</p>
+          <h1>DNS Domain Search</h1>
+          <p id="subtitle" class="subtitle">Loading search index…</p>
+        </div>
+        <button type="button" id="theme-toggle" class="ghost-button">Dark mode</button>
+      </header>
+
+      <section class="card search-card" aria-label="Search">
+        <form id="search-form" class="search-row" role="search">
+          <label class="search-box">
+            <span class="visually-hidden">Search domains</span>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4.5 4.5" /></svg>
+            <input id="search-input" type="search" autocomplete="off" spellcheck="false" placeholder="Search domains, e.g. google  ·  *.cdn.*  ·  -ubuntu" />
+            <kbd class="search-kbd">/</kbd>
+          </label>
+          <button type="button" id="clear-button" class="ghost-button">Reset</button>
+          <button type="button" id="export-button" class="primary-button">Export CSV</button>
+        </form>
+        <p id="query-hint" class="muted hint"></p>
+        <p id="query-error" class="query-error" role="alert" hidden></p>
+
+        <div class="toolbar" role="toolbar" aria-label="Search options">
+          <div class="control">
+            <span class="control-label">Match</span>
+            <div class="segmented" id="mode-control"></div>
+          </div>
+          <div class="control">
+            <span class="control-label">Blocking</span>
+            <div class="segmented" id="outcome-control">
+              <button type="button" data-value="all">Any</button>
+              <button type="button" data-value="blocked">Ever blocked</button>
+              <button type="button" data-value="fully-blocked">Always blocked</button>
+              <button type="button" data-value="allowed">Never blocked</button>
+            </div>
+          </div>
+          <label class="control">
+            <span class="control-label">Client</span>
+            <select id="client-select"></select>
+          </label>
+          <label class="control">
+            <span class="control-label">Has query type</span>
+            <select id="type-select"></select>
+          </label>
+        </div>
+
+        <div class="suggestions">
+          <span class="control-label">Busiest parent domains</span>
+          <div id="suggestions" class="chips"></div>
+        </div>
+      </section>
+
+      <p id="result-summary" class="result-summary" aria-live="polite"></p>
+
+      <section id="stats" class="stats" aria-label="Summary of matching queries"></section>
+
+      <div class="two-col">
+        <section class="card chart-card">
+          <div class="chart-head">
+            <div>
+              <h2>Queries per day</h2>
+              <p class="muted card-note">Daily volume for the matching domains, split by how Pi-hole answered.</p>
+            </div>
+            <div id="timeline-legend" class="legend-row"></div>
+          </div>
+          <div id="timeline" class="chart"></div>
+        </section>
+        <section class="card chart-card">
+          <h2>Hour of day</h2>
+          <p class="muted card-note">When the matching domains are looked up, local time.</p>
+          <div id="hours" class="chart chart-fill"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="chart-head">
+          <div>
+            <h2>Matching domains</h2>
+            <p class="muted card-note">Click a column to sort. Click a row for the domain's full profile.</p>
+          </div>
+        </div>
+        <div id="results" class="table-wrap"></div>
+        <div id="pager" class="pager"></div>
+      </section>
+
+      <div id="breakdowns" class="breakdowns"></div>
+
+      <footer class="muted footer" id="footer"></footer>
+    </div>
+
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+    <aside id="drawer" class="drawer" aria-label="Domain detail" hidden></aside>
+    <div id="toast" class="toast" role="status"></div>
+    <div id="tooltip" class="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

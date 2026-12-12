@@ -30,19 +30,23 @@ Below are the required software programs and steps for setting up and launching 
 
 4. Navigate to the repo's directory: `cd pihole-data-measurement-tools`
 
-5. Create a virtual environment: `python3 -m venv venv`
+5. Download your Pi-hole DNS data using the instructions below
 
-6. Activate your virtual environment: `source venv/bin/activate`
+6. Choose a subdirectory for processing and visualizing your DNS data, then navigate into it: `cd <tool-directory>`
 
-7. Install the needed dependencies: `pip install -r requirements.txt`
+7. Create a virtual environment for that tool: `python3 -m venv venv`
 
-8. Download your Pi-hile DNS data using the instructions below
+8. Activate the tool's virtual environment: `source venv/bin/activate`
 
-9. Choose a subdirectory for processing and visualizing your DNS data
+9. Install the tool's dependencies: `pip install -r requirements.txt`
 
 10. When finished, exit the virtual environment: `deactivate`
 
-Once setup is complete, running any of the tools follows the same pattern. First navigate into the tool's subdirectory, run `python app.py` to process the shared dataset, start a simple web server from the same folder with `python3 -m http.server` and open `http://localhost:8000` in your browser to view the visualization.
+#### Further Clarification
+
+Each subdirectory is its own Python environment with its own `requirements.txt` file, while every tool reads the same export from the shared `data` directory. Inside a subdirectory, `app.py` and `main.js` are the entry points, with their supporting modules kept in the `processing` and `js` folders.
+
+Once a tool's environment is set up, run `python app.py` from its subdirectory to process the shared dataset, start a simple web server from the same folder with `python3 -m http.server` and open `http://localhost:8000` in your browser to view the visualization. The frontends load their JavaScript as ES modules, so they must be viewed through this web server rather than opened directly as files.
 
 ## Downloading Pi-hole Data
 

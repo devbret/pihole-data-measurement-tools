@@ -1,19 +1,15 @@
-import pandas as pd
-from datetime import datetime
-import json
+from processing.config import CSV_FILE, JSON_FILE
+from processing.enrich import enrich
+from processing.loader import load_queries
+from processing.report import build_report
+from processing.writer import write_json
 
-df = pd.read_csv('../data/my_dns_queries.csv')
+def main():
+    df = enrich(load_queries(CSV_FILE))
+    report = build_report(df, CSV_FILE)
+    write_json(report, JSON_FILE)
+    print(f"JSON file '{JSON_FILE}' has been created successfully!")
+    print(f"{len(report['clients'])} clients across {len(report['dates'])} days, {report['overall']['total']:,} queries.")
 
-df['date'] = df['timestamp'].apply(lambda x: datetime.fromtimestamp(x).strftime('%Y-%m-%d'))
-
-query_counts = df.groupby(['date', 'client']).size().unstack(fill_value=0)
-
-result = {}
-for client in query_counts.columns:
-    result[client] = [{'date': date, 'count': int(query_counts.loc[date, client])} for date in query_counts.index]
-
-json_file = 'client_dns_query_counts.json'
-with open(json_file, 'w') as f:
-    json.dump(result, f, indent=4)
-
-print(f"JSON file '{json_file}' has been created successfully!")
+if __name__ == '__main__':
+    main()

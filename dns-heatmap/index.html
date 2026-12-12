@@ -8,7 +8,72 @@
     <script src="https://d3js.org/d3.v7.min.js"></script>
   </head>
   <body>
-    <div id="heatmap"></div>
-    <script src="main.js"></script>
+    <div class="page">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Pi-hole traffic patterns</p>
+          <h1>DNS Query Heatmap</h1>
+          <p id="subtitle" class="subtitle">Loading query data…</p>
+        </div>
+        <button type="button" id="theme-toggle" class="ghost-button">Dark mode</button>
+      </header>
+
+      <section id="stats" class="stats" aria-label="Summary statistics"></section>
+
+      <section class="card chart-card">
+        <div class="toolbar" role="toolbar" aria-label="Heatmap options">
+          <label class="control">
+            <span class="control-label">Metric</span>
+            <select id="metric-select"></select>
+          </label>
+          <div class="control">
+            <span class="control-label">Slot size</span>
+            <div class="segmented" data-key="res">
+              <button type="button" data-value="10">10 min</button>
+              <button type="button" data-value="30">30 min</button>
+              <button type="button" data-value="60">1 hour</button>
+            </div>
+          </div>
+          <div class="control">
+            <span class="control-label">Color scale</span>
+            <div class="segmented" data-key="scale">
+              <button type="button" data-value="linear">Linear</button>
+              <button type="button" data-value="sqrt">Sqrt</button>
+              <button type="button" data-value="log">Log</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-head">
+          <div>
+            <h2 id="chart-title">Heatmap</h2>
+            <p id="chart-desc" class="muted"></p>
+          </div>
+          <div id="legend" class="legend"></div>
+        </div>
+
+        <div id="heatmap" class="heatmap"></div>
+      </section>
+
+      <div class="two-col">
+        <section class="card">
+          <h2>Slot details</h2>
+          <div id="details" class="details"></div>
+        </section>
+        <section class="card">
+          <h2>Most queried domains</h2>
+          <div id="top-domains"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Weekday breakdown</h2>
+        <p class="muted">Hover a row to spotlight that weekday in the heatmap.</p>
+        <div id="day-table" class="table-wrap"></div>
+      </section>
+    </div>
+
+    <div id="tooltip" class="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

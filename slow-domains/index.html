@@ -1,14 +1,245 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <title>TLD Word Cloud With D3.js</title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Slow Domains</title>
     <link rel="stylesheet" href="main.css" />
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/d3-cloud/build/d3.layout.cloud.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3-cloud@1.2.7/build/d3.layout.cloud.js"></script>
   </head>
   <body>
-    <svg></svg>
-    <script src="main.js"></script>
+    <div class="app">
+      <header class="app-header">
+        <div>
+          <h1>Slow Domains</h1>
+          <p class="subtitle">
+            Which domains keep your network waiting for DNS answers, grouped by
+            registered domain.
+          </p>
+        </div>
+        <p class="source" id="source-note"></p>
+      </header>
+
+      <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+      <section class="toolbar" aria-label="Controls">
+        <label class="control control-search">
+          <span>Search</span>
+          <input
+            id="search"
+            type="search"
+            placeholder="Filter domains…"
+            autocomplete="off"
+          />
+        </label>
+        <label class="control">
+          <span>Queries</span>
+          <select id="basis"></select>
+        </label>
+        <label class="control">
+          <span>Rank by</span>
+          <select id="metric"></select>
+        </label>
+        <label class="control">
+          <span>Slow if over</span>
+          <select id="threshold"></select>
+        </label>
+        <label class="control">
+          <span>Min. queries</span>
+          <select id="min-queries"></select>
+        </label>
+        <label class="control control-range">
+          <span>Words in cloud <output id="limit-value"></output></span>
+          <input id="limit" type="range" min="10" step="10" />
+        </label>
+        <label class="control">
+          <span>Size scale</span>
+          <select id="scale">
+            <option value="sqrt">Square root</option>
+            <option value="log">Logarithmic</option>
+            <option value="linear">Linear</option>
+          </select>
+        </label>
+        <label class="control">
+          <span>Orientation</span>
+          <select id="rotation">
+            <option value="mixed">Mixed</option>
+            <option value="horizontal">Horizontal</option>
+          </select>
+        </label>
+      </section>
+
+      <main class="layout">
+        <section class="panel cloud-panel" aria-labelledby="cloud-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="cloud-title">Word cloud</h2>
+              <p class="panel-note" id="cloud-status">Laying out words…</p>
+            </div>
+            <div class="zoom-controls" role="group" aria-label="Zoom">
+              <button type="button" id="zoom-out" title="Zoom out (-)">−</button>
+              <output id="zoom-level">100%</output>
+              <button type="button" id="zoom-in" title="Zoom in (+)">+</button>
+              <button type="button" id="zoom-reset" title="Reset view (0)">
+                Reset
+              </button>
+            </div>
+          </div>
+          <div class="cloud" id="cloud"></div>
+          <div class="cloud-foot">
+            <p class="hint">
+              Scroll or pinch to zoom, drag to pan, click a word for details.
+              Keys: <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd> <kbd>Esc</kbd>
+            </p>
+            <div class="heat-legend" aria-label="Color legend">
+              <span>Color: share of replies over <b data-threshold></b></span>
+              <div class="heat-scale">
+                <span class="heat-ramp"></span>
+                <span class="heat-ticks"><i>0%</i><i>6%</i><i>25%+</i></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="side">
+          <section class="panel details" id="details" aria-live="polite"></section>
+          <section class="panel table-panel" aria-labelledby="table-title">
+            <div class="panel-head">
+              <h2 id="table-title">All domains</h2>
+              <p class="panel-note" id="table-status"></p>
+            </div>
+            <div class="table-fill">
+              <div class="table-scroll">
+                <table class="domain-table" id="domain-table">
+                  <thead>
+                    <tr>
+                      <th data-sort="rank" class="num">#</th>
+                      <th data-sort="domain">Domain</th>
+                      <th data-sort="n" class="num">Queries</th>
+                      <th data-sort="value" class="num" id="value-header">Mean</th>
+                      <th data-sort="slow" class="num">Slow</th>
+                    </tr>
+                  </thead>
+                  <tbody id="table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </aside>
+      </main>
+
+      <section class="charts">
+        <section class="panel" aria-labelledby="top-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="top-title">Slowest domains</h2>
+              <p class="panel-note" id="top-note"></p>
+            </div>
+          </div>
+          <div class="chart" id="top-chart"></div>
+        </section>
+        <section class="panel" aria-labelledby="distribution-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="distribution-title">Reply time distribution</h2>
+              <p class="panel-note" id="distribution-note"></p>
+            </div>
+          </div>
+          <div class="chart" id="distribution-chart"></div>
+          <div class="range-legend chart-legend">
+            <span><i class="key key-bar-plain"></i>within threshold</span>
+            <span><i class="key key-bar-slow"></i>slow</span>
+            <span><i class="key key-selected"></i>selected domain</span>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="scatter-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="scatter-title">Volume vs. latency</h2>
+              <p class="panel-note" id="scatter-note"></p>
+            </div>
+          </div>
+          <div class="chart" id="scatter-chart"></div>
+          <p class="hint">
+            Domains with only a handful of queries swing wildly; raise
+            <b>Min. queries</b> to focus on consistent offenders.
+          </p>
+        </section>
+        <section class="panel panel-wide" aria-labelledby="daily-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="daily-title">Upstream latency by day</h2>
+              <p class="panel-note">
+                Median line with the median-to-p95 band; bars count replies over
+                <b data-threshold></b>
+              </p>
+            </div>
+          </div>
+          <div class="chart" id="daily-chart"></div>
+        </section>
+        <section class="panel" aria-labelledby="hourly-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="hourly-title">By hour of day</h2>
+              <p class="panel-note">
+                Median to p95 of upstream replies; shaded bars show query volume
+              </p>
+            </div>
+          </div>
+          <div class="chart" id="hourly-chart"></div>
+          <div class="range-legend chart-legend">
+            <span><i class="key key-median"></i>median</span>
+            <span><i class="key key-p95"></i>p95</span>
+            <span><i class="key key-volume"></i>volume</span>
+          </div>
+        </section>
+        <section class="panel panel-full" aria-labelledby="upstream-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="upstream-title">Upstream resolvers</h2>
+              <p class="panel-note">
+                Reply times for queries Pi-hole forwarded; slow means over
+                <b data-threshold></b>
+              </p>
+            </div>
+          </div>
+          <div id="upstreams"></div>
+        </section>
+      </section>
+
+      <footer class="notes">
+        <h2>About this data</h2>
+        <ul>
+          <li>
+            Each query is grouped by the last two labels of its domain, so
+            <code>api.example.com</code> and <code>cdn.example.com</code> both
+            count toward <code>example.com</code>. Country-code domains such as
+            <code>example.co.uk</code> group under <code>co.uk</code>.
+          </li>
+          <li>
+            <b>Upstream only</b> keeps queries Pi-hole forwarded to a resolver,
+            which is where real network latency shows up. <b>All queries</b>
+            also includes cache hits and blocks, which answer in microseconds
+            and pull averages down.
+          </li>
+          <li>
+            Percentiles are computed from every reply time. The slow threshold
+            and the distribution charts use fixed buckets, so thresholds line
+            up with bucket edges.
+          </li>
+          <li>
+            Days and hours use the local time zone of the machine that ran
+            <code>app.py</code>.
+          </li>
+          <li>
+            Words that do not fit in the available space are left out of the
+            cloud but still appear in the table and charts.
+          </li>
+        </ul>
+      </footer>
+    </div>
+    <div class="tooltip" id="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

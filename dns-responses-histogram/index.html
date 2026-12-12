@@ -2,13 +2,148 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DNS Response Time Distribution</title>
     <link rel="stylesheet" href="main.css" />
+    <script src="https://d3js.org/d3.v7.min.js"></script>
   </head>
   <body>
-    <div id="chart"></div>
+    <div class="page">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Pi-hole response times</p>
+          <h1>DNS Response Time Distribution</h1>
+          <p id="subtitle" class="subtitle">Loading query data…</p>
+        </div>
+        <button type="button" id="theme-toggle" class="ghost-button">Dark mode</button>
+      </header>
 
-    <script src="https://d3js.org/d3.v6.min.js"></script>
-    <script src="main.js"></script>
+      <section id="stats" class="stats" aria-label="Summary statistics"></section>
+
+      <section class="card">
+        <div class="toolbar" role="toolbar" aria-label="Histogram options">
+          <div class="control">
+            <span class="control-label">Range</span>
+            <div class="segmented" data-key="range">
+              <button type="button" data-value="log">All replies (log)</button>
+              <button type="button" data-value="linear">Upstream 0–250 ms</button>
+            </div>
+          </div>
+          <div class="control">
+            <span class="control-label">Y axis</span>
+            <div class="segmented" data-key="yMode">
+              <button type="button" data-value="count">Count</button>
+              <button type="button" data-value="pct">Share</button>
+            </div>
+          </div>
+          <div class="control">
+            <span class="control-label">Y scale</span>
+            <div class="segmented" data-key="yScale">
+              <button type="button" data-value="linear">Linear</button>
+              <button type="button" data-value="sqrt">Square root</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-head">
+          <div>
+            <h2 id="hist-title">Reply time distribution</h2>
+            <p id="hist-desc" class="muted"></p>
+          </div>
+          <div id="legend" class="legend" aria-label="Answer sources; click to show or hide"></div>
+        </div>
+
+        <div id="histogram" class="chart"></div>
+
+        <details class="table-toggle">
+          <summary>Show the histogram as a table</summary>
+          <div id="hist-table" class="table-wrap scroll"></div>
+        </details>
+      </section>
+
+      <div class="two-col">
+        <section class="card">
+          <div class="chart-head">
+            <div>
+              <h2>Cumulative distribution</h2>
+              <p class="muted">Share of queries answered within a given time. The steeper the curve, the more consistent the source.</p>
+            </div>
+            <div id="cdf-legend" class="static-legend"></div>
+          </div>
+          <div id="cdf" class="chart"></div>
+        </section>
+        <section class="card">
+          <h2>Response time budget</h2>
+          <p class="muted">Share of all answered queries that came back under each threshold.</p>
+          <div id="budget"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="toolbar" role="toolbar" aria-label="Timeline options">
+          <div class="control">
+            <span class="control-label">Group by</span>
+            <div class="segmented" data-key="timeline">
+              <button type="button" data-value="hour">Hour of day</button>
+              <button type="button" data-value="date">Date</button>
+            </div>
+          </div>
+          <div class="control">
+            <span class="control-label">Y scale</span>
+            <div class="segmented" data-key="timelineScale">
+              <button type="button" data-value="log">Log</button>
+              <button type="button" data-value="linear">Linear</button>
+            </div>
+          </div>
+        </div>
+        <div class="chart-head">
+          <div>
+            <h2>Upstream latency over time</h2>
+            <p id="timeline-desc" class="muted"></p>
+          </div>
+          <div id="timeline-legend" class="static-legend"></div>
+        </div>
+        <div id="timeline" class="chart"></div>
+      </section>
+
+      <section class="card">
+        <div class="chart-head">
+          <div>
+            <h2>Breakdown</h2>
+            <p id="breakdown-note" class="muted"></p>
+          </div>
+          <div class="segmented wrap" data-key="breakdown" role="group" aria-label="Breakdown dimension">
+            <button type="button" data-value="source">Answered by</button>
+            <button type="button" data-value="status">Status</button>
+            <button type="button" data-value="upstream">Upstream</button>
+            <button type="button" data-value="query_type">Record type</button>
+            <button type="button" data-value="reply_type">Reply type</button>
+            <button type="button" data-value="client">Client</button>
+          </div>
+        </div>
+        <div id="breakdown" class="table-wrap"></div>
+      </section>
+
+      <div class="two-col even">
+        <section class="card">
+          <h2>Slowest domains</h2>
+          <p id="slow-domains-note" class="muted"></p>
+          <div id="slow-domains" class="table-wrap"></div>
+        </section>
+        <section class="card">
+          <h2>Slowest individual replies</h2>
+          <p class="muted">The longest waits in the capture, with the client that asked and where the answer came from.</p>
+          <div id="slowest" class="table-wrap"></div>
+        </section>
+      </div>
+
+      <footer class="footer muted">
+        <ul id="source-notes" class="source-notes"></ul>
+        <p id="generated"></p>
+      </footer>
+    </div>
+
+    <div id="tooltip" class="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

@@ -3,13 +3,161 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TLD Block Count Word Cloud</title>
+    <title>Blocked Domains</title>
     <link rel="stylesheet" href="main.css" />
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/d3-cloud/build/d3.layout.cloud.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3-cloud@1.2.7/build/d3.layout.cloud.js"></script>
   </head>
   <body>
-    <svg></svg>
-    <script src="main.js"></script>
+    <div class="app">
+      <header class="app-header">
+        <div>
+          <h1>Blocked Domains</h1>
+          <p class="subtitle">
+            Which domains your Pi-hole blocks most often, grouped by registered
+            domain.
+          </p>
+        </div>
+        <p class="source" id="source-note"></p>
+      </header>
+
+      <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+      <section class="toolbar" aria-label="Controls">
+        <label class="control control-search">
+          <span>Search</span>
+          <input
+            id="search"
+            type="search"
+            placeholder="Filter domains…"
+            autocomplete="off"
+          />
+        </label>
+        <label class="control">
+          <span>Suffix</span>
+          <select id="suffix-filter"></select>
+        </label>
+        <label class="control control-range">
+          <span>Words in cloud <output id="limit-value"></output></span>
+          <input id="limit" type="range" min="10" step="10" />
+        </label>
+        <label class="control">
+          <span>Size scale</span>
+          <select id="scale">
+            <option value="sqrt">Square root</option>
+            <option value="log">Logarithmic</option>
+            <option value="linear">Linear</option>
+          </select>
+        </label>
+        <label class="control">
+          <span>Orientation</span>
+          <select id="rotation">
+            <option value="mixed">Mixed</option>
+            <option value="horizontal">Horizontal</option>
+          </select>
+        </label>
+      </section>
+
+      <main class="layout">
+        <section class="panel cloud-panel" aria-labelledby="cloud-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="cloud-title">Word cloud</h2>
+              <p class="panel-note" id="cloud-status">Laying out words…</p>
+            </div>
+            <div class="zoom-controls" role="group" aria-label="Zoom">
+              <button type="button" id="zoom-out" title="Zoom out (-)">−</button>
+              <output id="zoom-level">100%</output>
+              <button type="button" id="zoom-in" title="Zoom in (+)">+</button>
+              <button type="button" id="zoom-reset" title="Reset view (0)">
+                Reset
+              </button>
+            </div>
+          </div>
+          <div class="cloud" id="cloud"></div>
+          <p class="hint">
+            Scroll or pinch to zoom, drag to pan, click a word for details.
+            Keys: <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd>
+          </p>
+        </section>
+
+        <aside class="side">
+          <section class="panel details" id="details" aria-live="polite"></section>
+          <section class="panel table-panel" aria-labelledby="table-title">
+            <div class="panel-head">
+              <h2 id="table-title">All domains</h2>
+              <p class="panel-note" id="table-status"></p>
+            </div>
+            <div class="table-scroll">
+              <table class="domain-table">
+                <thead>
+                  <tr>
+                    <th data-sort="rank" class="num">#</th>
+                    <th data-sort="domain">Domain</th>
+                    <th data-sort="count" class="num">Blocked</th>
+                    <th data-sort="count" class="num">Share</th>
+                  </tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+              </table>
+            </div>
+          </section>
+        </aside>
+      </main>
+
+      <section class="charts">
+        <section class="panel" aria-labelledby="top-title">
+          <div class="panel-head">
+            <h2 id="top-title">Most blocked</h2>
+            <p class="panel-note">Top domains by blocked queries</p>
+          </div>
+          <div class="chart" id="top-chart"></div>
+        </section>
+        <section class="panel" aria-labelledby="cumulative-title">
+          <div class="panel-head">
+            <h2 id="cumulative-title">Concentration</h2>
+            <p class="panel-note">
+              Cumulative share of blocks as domains are added by rank
+            </p>
+          </div>
+          <div class="chart" id="cumulative-chart"></div>
+        </section>
+        <section class="panel" aria-labelledby="suffix-title">
+          <div class="panel-head">
+            <h2 id="suffix-title">By suffix</h2>
+            <p class="panel-note">Blocked queries per top-level suffix; click to filter</p>
+          </div>
+          <div class="chart" id="suffix-chart"></div>
+        </section>
+      </section>
+
+      <footer class="notes">
+        <h2>About this data</h2>
+        <ul>
+          <li>
+            Each query is grouped by the last two labels of its domain, so
+            <code>ads.example.com</code> and <code>cdn.example.com</code> both
+            count toward <code>example.com</code>. Country-code domains such as
+            <code>example.co.uk</code> group under <code>co.uk</code>.
+          </li>
+          <li>
+            A query counts as blocked when its Pi-hole status is any of the
+            gravity, regex, exact-deny, external, CNAME or special-domain block
+            statuses.
+          </li>
+          <li>
+            Word size and color both encode the blocked count. The square-root
+            and logarithmic scales keep smaller domains readable next to a
+            dominant one; linear is proportional.
+          </li>
+          <li>
+            Words that do not fit in the available space are left out of the
+            cloud but still appear in the table and charts.
+          </li>
+        </ul>
+      </footer>
+    </div>
+    <div class="tooltip" id="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>
