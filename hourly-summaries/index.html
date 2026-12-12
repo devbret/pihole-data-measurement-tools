@@ -2,16 +2,86 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hourly Metrics Timeline</title>
     <link rel="stylesheet" href="main.css" />
+    <script src="https://d3js.org/d3.v7.min.js"></script>
   </head>
   <body>
-    <h1>Hourly Metrics Timeline</h1>
-    <div id="chart"></div>
-    <div id="toggle-controls"></div>
-    <div class="tooltip" id="tooltip"></div>
+    <div class="page">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">Pi-hole hourly summaries</p>
+          <h1>Hourly Metrics Timeline</h1>
+          <p id="subtitle" class="subtitle">Loading hourly metrics…</p>
+        </div>
+        <button type="button" id="theme-toggle" class="ghost-button">Dark mode</button>
+      </header>
 
-    <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="main.js"></script>
+      <section id="stats" class="stats" aria-label="Summary statistics for the selected range"></section>
+
+      <section class="card chart-card">
+        <div class="toolbar" role="toolbar" aria-label="Timeline options">
+          <label class="control">
+            <span class="control-label">Show</span>
+            <select id="view-select"></select>
+          </label>
+          <div class="control">
+            <span class="control-label">Range</span>
+            <div class="segmented" id="range-buttons"></div>
+          </div>
+          <div class="control" id="scale-control" hidden>
+            <span class="control-label">Y scale</span>
+            <div class="segmented" id="scale-buttons">
+              <button type="button" data-value="linear">Linear</button>
+              <button type="button" data-value="log">Log</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-head">
+          <div>
+            <h2 id="chart-title">Timeline</h2>
+            <p id="chart-desc" class="muted"></p>
+          </div>
+          <div id="legend" class="legend" aria-label="Series"></div>
+        </div>
+
+        <div id="focus" class="focus"></div>
+        <div class="context-head">
+          <span id="range-label" class="range-label"></span>
+          <span class="muted small">Drag across the overview to zoom · click it to reset</span>
+        </div>
+        <div id="context" class="context"></div>
+      </section>
+
+      <div class="two-col">
+        <section class="card">
+          <h2>Hour details</h2>
+          <div id="details" class="details"></div>
+        </section>
+        <section class="card profile-card">
+          <h2>Daily rhythm</h2>
+          <p class="muted">Average queries for each hour of the day across the selected range, split by outcome.</p>
+          <div id="profile" class="profile"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Notable hours</h2>
+          <div class="segmented" id="rank-buttons"></div>
+        </div>
+        <div id="rankings"></div>
+      </section>
+
+      <div>
+        <h2 class="section-title">All-time breakdowns</h2>
+        <div id="breakdowns" class="breakdowns"></div>
+      </div>
+    </div>
+
+    <div id="tooltip" class="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

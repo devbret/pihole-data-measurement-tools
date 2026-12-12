@@ -1,54 +1,24 @@
-import csv
-import json
+import sys
 
-def build_tree_structure(domain, subdomains):
-    root = {"name": "root", "children": []}
-    subdomains.add(domain)
-    
-    for subdomain in subdomains:
-        parts = subdomain.split('.')
-        current_node = root
-        
-        for part in reversed(parts):
-            found = None
-            for child in current_node["children"]:
-                if child["name"] == part:
-                    found = child
-                    break
-            
-            if found is None:
-                new_node = {"name": part, "children": []}
-                current_node["children"].append(new_node)
-                current_node = new_node
-            else:
-                current_node = found
-
-    return root["children"][0]
-
-def save_to_json(data, filename):
-    with open(filename, 'w') as f:
-        json.dump(data, f, indent=4)
+from processing.config import CSV_FILE, JSON_FILE
+from processing.loader import read_rows
+from processing.matching import normalize_domain
+from processing.tree import build_report
+from processing.writer import save_to_json
 
 def process_csv(csv_file, selected_domain):
-    subdomains = set()
+    report = build_report(read_rows(csv_file), selected_domain)
 
-    with open(csv_file, newline='') as csvfile:
-        reader = csv.DictReader(csvfile)
-        for row in reader:
-            domain = row['domain']
-            if domain == selected_domain or domain.endswith('.' + selected_domain):
-                subdomains.add(domain)
-
-    if subdomains:
-        tree_structure = build_tree_structure(selected_domain, subdomains)
-        filename = "domain_tree.json"
-        save_to_json(tree_structure, filename)
-        print(f"JSON file '{filename}' has been created.")
+    if report:
+        save_to_json(report, JSON_FILE)
+        tree = report['tree']
+        print(f"JSON file '{JSON_FILE}' has been created: {tree['stats']['n']:,} queries across {tree['hosts']:,} hostnames.")
     else:
         print(f"No records found for domain {selected_domain} in the CSV file.")
 
-csv_file = "../data/my_dns_queries.csv"
-
-selected_domain = input("Please enter the domain you want to create a tree for: ")
-
-process_csv(csv_file, selected_domain)
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        selected_domain = sys.argv[1]
+    else:
+        selected_domain = input("Please enter the domain you want to create a tree for: ")
+    process_csv(CSV_FILE, normalize_domain(selected_domain))

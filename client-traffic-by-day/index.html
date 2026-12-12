@@ -3,14 +3,176 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>DNS Queries By Client</title>
+    <title>Client Traffic by Day</title>
     <link rel="stylesheet" href="main.css" />
-    <script src="https://d3js.org/d3.v6.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
   </head>
   <body>
-    <h1>DNS Queries Per Client</h1>
-    <svg width="960" height="500"></svg>
+    <div class="app">
+      <header class="app-header">
+        <div>
+          <h1>Client Traffic by Day</h1>
+          <p class="subtitle">
+            How much each device on your network asks your Pi-hole, day by day:
+            volume, blocking, caching and when each client is active.
+          </p>
+        </div>
+        <p class="source" id="source-note"></p>
+      </header>
 
-    <script src="main.js"></script>
+      <section class="tiles" id="tiles" aria-label="Summary for the selected range"></section>
+
+      <section class="toolbar" aria-label="Controls">
+        <div class="control">
+          <span>Metric</span>
+          <div class="segmented" id="metric" role="group" aria-label="Metric">
+            <button type="button" data-value="count">Queries</button>
+            <button type="button" data-value="blocked">Blocked</button>
+            <button type="button" data-value="cached">Cached</button>
+            <button type="button" data-value="unique_domains">Unique domains</button>
+          </div>
+        </div>
+        <div class="control">
+          <span>View</span>
+          <div class="segmented" id="view" role="group" aria-label="View">
+            <button type="button" data-value="lines">Lines</button>
+            <button type="button" data-value="stacked">Stacked</button>
+            <button type="button" data-value="share">Share</button>
+          </div>
+        </div>
+        <div class="control">
+          <span>Scale</span>
+          <div class="segmented" id="scale" role="group" aria-label="Scale">
+            <button type="button" data-value="linear">Linear</button>
+            <button type="button" data-value="log">Log</button>
+          </div>
+        </div>
+        <label class="control">
+          <span>Smoothing</span>
+          <select id="smooth">
+            <option value="1">Daily values</option>
+            <option value="7">7-day average</option>
+          </select>
+        </label>
+        <div class="control">
+          <span>Range <output id="range-label"></output></span>
+          <div class="segmented" id="range-presets" role="group" aria-label="Range presets">
+            <button type="button" data-days="7">7d</button>
+            <button type="button" data-days="14">14d</button>
+            <button type="button" data-days="30">30d</button>
+            <button type="button" data-days="all">All</button>
+          </div>
+        </div>
+        <label class="control control-search">
+          <span>Find client</span>
+          <input id="search" type="search" placeholder="Filter by IP…" autocomplete="off" />
+        </label>
+      </section>
+
+      <main class="layout">
+        <div class="main-col">
+        <section class="panel chart-panel" aria-labelledby="chart-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="chart-title">Queries per client</h2>
+              <p class="panel-note" id="chart-note"></p>
+            </div>
+          </div>
+          <div class="legend" id="legend" role="group" aria-label="Series"></div>
+          <div class="chart" id="timeseries"></div>
+          <div class="overview-head">
+            <span>Drag across the strip to zoom into a date range; click outside the selection to reset.</span>
+            <span><span class="weekend-key"></span> weekend</span>
+          </div>
+          <div class="overview" id="overview"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="heat-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="heat-title">Every client, every day</h2>
+              <p class="panel-note" id="heat-note"></p>
+            </div>
+            <div class="heat-legend" id="heat-legend"></div>
+          </div>
+          <div class="heatmap" id="heatmap"></div>
+        </section>
+        </div>
+
+        <aside class="side">
+          <section class="panel details" id="details" aria-live="polite"></section>
+        </aside>
+      </main>
+
+
+      <section class="panel table-panel" aria-labelledby="table-title">
+        <div class="panel-head">
+          <div>
+            <h2 id="table-title">Clients</h2>
+            <p class="panel-note" id="table-status"></p>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="client-table">
+            <thead>
+              <tr>
+                <th data-sort="client">Client</th>
+                <th data-sort="total" class="num">Queries</th>
+                <th data-sort="share" class="num">Share</th>
+                <th data-sort="blocked" class="num">Blocked</th>
+                <th data-sort="cached" class="num">Cached</th>
+                <th data-sort="active" class="num">Active days</th>
+                <th data-sort="avg" class="num">Avg / active day</th>
+                <th data-sort="peak" class="num">Peak day</th>
+                <th data-sort="change" class="num">Trend</th>
+                <th>Daily queries</th>
+                <th data-sort="unique" class="num">Unique domains</th>
+              </tr>
+            </thead>
+            <tbody id="table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="notes">
+        <h2>About this data</h2>
+        <ul>
+          <li>
+            Days are calendar days in the local time zone of the machine that
+            ran <code>app.py</code>. Days with no queries at all still appear,
+            with zero counts.
+          </li>
+          <li>
+            The seven busiest clients get their own color. Every other client
+            is grouped into <em>Other</em> in the chart; select one to draw it
+            as a dashed line. Colors stay with a client when you filter or hide
+            series.
+          </li>
+          <li>
+            <em>Blocked</em> counts the gravity, regex, deny-list, external,
+            CNAME and special-domain block statuses. <em>Cached</em> includes
+            stale-cache answers. <em>Upstream reply</em> times only cover
+            queries that were forwarded.
+          </li>
+          <li>
+            Unique domains are counted per client per day, so they cannot be
+            stacked. The <em>Other</em> line in that view adds up its members'
+            counts.
+          </li>
+          <li>
+            <em>Trend</em> compares the second half of the selected range with
+            the first half. The log scale is a symmetric log, so days with zero
+            queries still sit on the baseline.
+          </li>
+          <li>
+            The panels under <em>Whole period</em> (types, weekly rhythm, top
+            domains, reply times) cover every day in the file, whatever range
+            is selected.
+          </li>
+        </ul>
+      </footer>
+    </div>
+    <div class="tooltip" id="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

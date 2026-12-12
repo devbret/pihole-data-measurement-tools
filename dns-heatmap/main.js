@@ -1,175 +1,145 @@
-const margin = { top: 0, right: 0, bottom: 0, left: 100 },
-  width = window.innerWidth - margin.left - margin.right,
-  height = window.innerHeight - margin.top - margin.bottom;
+import { DAYS, DEFAULT_STATE, RAMPS } from "./js/config.js";
+import { initControls } from "./js/controls.js";
+import { loadData } from "./js/data.js";
+import { renderDetails } from "./js/details.js";
+import { createHeatmap } from "./js/heatmap.js";
+import { renderLegend } from "./js/legend.js";
+import { METRICS, metricValue } from "./js/metrics.js";
+import { renderStats } from "./js/stats.js";
+import { renderDayTable, renderTopDomains } from "./js/tables.js";
+import { currentTheme, initTheme } from "./js/theme.js";
+import { createTooltip } from "./js/tooltip.js";
 
-const gridSizeX = Math.floor(width / 144),
-  gridSizeY = Math.floor(height / 7),
-  days = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-  ];
+const RES_LABELS = { 10: "10-minute", 30: "30-minute", 60: "hourly" };
 
-const colorScale = d3.scaleSequential(d3.interpolateYlGnBu).domain([0, 333]);
+const SCALES = {
+  linear: (i) => d3.scaleSequential(i),
+  sqrt: (i) => d3.scaleSequentialSqrt(i),
+  log: (i) => d3.scaleSequentialSymlog(i).constant(1),
+};
 
-const svg = d3
-  .select("#heatmap")
-  .append("svg")
-  .attr("width", width + margin.left + margin.right)
-  .attr("height", height + margin.top + margin.bottom + 100)
-  .append("g")
-  .attr("transform", `translate(${margin.left},${margin.top})`);
+const state = { ...DEFAULT_STATE, pinned: null };
+const els = {
+  subtitle: document.getElementById("subtitle"),
+  stats: document.getElementById("stats"),
+  heatmap: document.getElementById("heatmap"),
+  legend: document.getElementById("legend"),
+  chartTitle: document.getElementById("chart-title"),
+  chartDesc: document.getElementById("chart-desc"),
+  details: document.getElementById("details"),
+  topDomains: document.getElementById("top-domains"),
+  dayTable: document.getElementById("day-table"),
+  tooltip: document.getElementById("tooltip"),
+  themeToggle: document.getElementById("theme-toggle"),
+};
 
-svg
-  .selectAll(".dayLabel")
-  .data(days)
-  .enter()
-  .append("text")
-  .text((d) => d)
-  .attr("x", 0)
-  .attr("y", (d, i) => i * gridSizeY)
-  .attr("class", "dayLabel")
-  .attr("transform", `translate(-6,${gridSizeY / 1.5})`)
-  .style("text-anchor", "end");
+const tooltip = createTooltip(els.tooltip);
+let data = null;
+let view = null;
 
-const times = d3.range(0, 24).map(function (d) {
-  return `${d}:00`;
+const heatmap = createHeatmap(els.heatmap, {
+  onHover(cell, event) {
+    let point;
+    if (event) {
+      point = { x: event.clientX, y: event.clientY };
+    } else {
+      const rect = heatmap.anchorRect();
+      const g = heatmap.geometry;
+      point = { x: rect.left + (cell.slot + 1) * g.cellW, y: rect.top + (cell.di + 1) * g.cellH };
+    }
+    tooltip.show(cell, view, point);
+  },
+  onLeave() {
+    tooltip.hide();
+  },
+  onPin(cell) {
+    const minute = cell ? cell.slot * view.res : null;
+    const same = cell && state.pinned && state.pinned.day === cell.day && Math.floor(state.pinned.minute / view.res) === cell.slot;
+    state.pinned = !cell || same ? null : { day: cell.day, minute };
+    heatmap.setPinned(state.pinned);
+    showDetails();
+  },
 });
 
-svg
-  .selectAll(".timeLabel")
-  .data(times)
-  .enter()
-  .append("text")
-  .text((d) => d)
-  .attr("x", (d, i) => i * 6 * gridSizeX)
-  .attr("y", height + margin.top + 20)
-  .attr("class", "timeLabel")
-  .attr("transform", `translate(${gridSizeX * 3}, 0)`)
-  .style("text-anchor", "middle");
+function gridValues(metric, res) {
+  const block = data.resolutions[res];
+  const cols = 1440 / res;
+  return DAYS.flatMap((day) =>
+    d3.range(cols).map((slot) => metricValue(metric, block.cells.get(`${day}|${slot}`), data.occ[day])),
+  ).filter((v) => v != null);
+}
 
-const returnZero = () => "00";
+function peakCell() {
+  const cols = 1440 / view.res;
+  let best = null;
+  for (const day of DAYS) {
+    for (let slot = 0; slot < cols; slot++) {
+      const cell = heatmap.cellFor(day, slot * view.res);
+      if (cell.value != null && (!best || cell.value > best.value)) best = cell;
+    }
+  }
+  return best;
+}
 
-d3.json("dns_heatmap_data.json").then((data) => {
-  const counts = data.map((d) => d.count);
-  const dataMin = d3.min(counts);
-  const dataMax = d3.max(counts);
+function showDetails() {
+  const cell = state.pinned ? heatmap.cellFor(state.pinned.day, state.pinned.minute) : peakCell();
+  renderDetails(els.details, cell, view, {
+    isPinned: Boolean(state.pinned),
+    onClear: () => {
+      state.pinned = null;
+      heatmap.setPinned(null);
+      showDetails();
+    },
+  });
+}
 
-  svg
-    .selectAll(".cell")
-    .data(data)
-    .enter()
-    .append("rect")
-    .attr("x", (d) => d.time_slot * gridSizeX)
-    .attr("y", (d) => days.indexOf(d.day) * gridSizeY)
-    .attr("class", "cell")
-    .attr("width", gridSizeX)
-    .attr("height", gridSizeY)
-    .style("fill", (d) => colorScale(d.count))
-    .append("title")
-    .text(
-      (d) =>
-        `${d.day}, ${Math.floor(d.time_slot / 6)}:${
-          (d.time_slot % 6) * 10 > 0 ? (d.time_slot % 6) * 10 : returnZero()
-        } - ${d.count} queries`
-    );
+function update() {
+  if (!data) return;
+  const metric = METRICS[state.metric];
+  const values = gridValues(metric, state.res);
+  const max = d3.max(values) || 1;
+  const color = SCALES[state.scale](d3.interpolateRgbBasis(RAMPS[currentTheme()])).domain([0, max]);
 
-  const legendWidth = 300;
-  const legendHeight = 10;
+  view = {
+    data,
+    metric,
+    res: state.res,
+    color,
+    mean: d3.mean(values) || 0,
+  };
 
-  const legend = svg
-    .append("g")
-    .attr("class", "legend")
-    .attr(
-      "transform",
-      `translate(${width - legendWidth - 20},${height + margin.top + 40})`
-    );
+  els.chartTitle.textContent = `${metric.label}, ${RES_LABELS[state.res]} slots`;
+  els.chartDesc.textContent = metric.description;
 
-  const defs = svg.append("defs");
+  tooltip.hide();
+  heatmap.render(view);
+  heatmap.setPinned(state.pinned);
+  renderLegend(els.legend, color, state.scale, metric);
+  showDetails();
+}
 
-  const linearGradient = defs
-    .append("linearGradient")
-    .attr("id", "linear-gradient");
+let lastWidth = 0;
+let frame = 0;
+new ResizeObserver(([entry]) => {
+  const width = Math.round(entry.contentRect.width);
+  if (width === lastWidth) return;
+  lastWidth = width;
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(update);
+}).observe(els.heatmap);
 
-  linearGradient
-    .attr("x1", "0%")
-    .attr("y1", "0%")
-    .attr("x2", "100%")
-    .attr("y2", "0%");
+initTheme(els.themeToggle, update);
+initControls(state, update);
 
-  linearGradient
-    .append("stop")
-    .attr("offset", "0%")
-    .attr("stop-color", colorScale(dataMin));
-
-  linearGradient
-    .append("stop")
-    .attr("offset", "100%")
-    .attr("stop-color", colorScale(dataMax));
-
-  legend
-    .append("rect")
-    .attr("x", 0)
-    .attr("y", 0)
-    .attr("width", legendWidth)
-    .attr("height", legendHeight)
-    .style("fill", "url(#linear-gradient)");
-
-  const legendScale = d3
-    .scaleLinear()
-    .domain([dataMin, dataMax])
-    .range([0, legendWidth]);
-
-  const legendAxis = d3.axisBottom(legendScale).ticks(5);
-
-  legend
-    .append("g")
-    .attr("transform", `translate(0, ${legendHeight})`)
-    .call(legendAxis);
-});
-
-window.addEventListener("resize", function () {
-  const newWidth = window.innerWidth - margin.left - margin.right;
-  const newHeight = window.innerHeight - margin.top - margin.bottom;
-
-  const newGridSizeX = Math.floor(newWidth / 144);
-  const newGridSizeY = Math.floor(newHeight / 7);
-
-  d3.select("svg")
-    .attr("width", newWidth + margin.left + margin.right)
-    .attr("height", newHeight + margin.top + margin.bottom + 100);
-
-  svg
-    .selectAll(".cell")
-    .attr("x", (d) => d.time_slot * newGridSizeX)
-    .attr("y", (d) => days.indexOf(d.day) * newGridSizeY)
-    .attr("width", newGridSizeX)
-    .attr("height", newGridSizeY);
-
-  svg
-    .selectAll(".dayLabel")
-    .attr("y", (d, i) => i * newGridSizeY)
-    .attr("transform", `translate(-6,${newGridSizeY / 1.5})`);
-
-  svg
-    .selectAll(".timeLabel")
-    .attr("x", (d, i) => i * 6 * newGridSizeX)
-    .attr("y", newHeight + margin.top + 20)
-    .attr("transform", `translate(${newGridSizeX * 3}, 0)`);
-
-  svg
-    .select(".legend")
-    .attr(
-      "transform",
-      `translate(${newWidth - legendWidth - 20},${newHeight + margin.top + 40})`
-    );
-
-  svg.select(".legend rect").attr("width", legendWidth);
-
-  legendScale.range([0, legendWidth]);
-  svg.select(".legend g").call(legendAxis);
-});
+loadData()
+  .then((loaded) => {
+    data = loaded;
+    const { subtitle } = renderStats(els.stats, data);
+    els.subtitle.innerHTML = subtitle;
+    renderTopDomains(els.topDomains, data);
+    renderDayTable(els.dayTable, data, (day) => heatmap.highlightDay(day));
+    update();
+  })
+  .catch((error) => {
+    els.heatmap.innerHTML = `<div class="error">Could not load <code>dns_heatmap_data.json</code>. Run <code>python3 app.py</code> first, then serve this folder over HTTP.<br><span class="muted">${error.message}</span></div>`;
+  });

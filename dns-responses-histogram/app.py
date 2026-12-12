@@ -1,27 +1,26 @@
-import pandas as pd
-import json
+from processing.breakdowns import build_breakdowns
+from processing.config import CSV_FILE, JSON_FILE
+from processing.histogram import linear_histogram, log_histogram
+from processing.loader import load_queries
+from processing.outliers import build_outliers
+from processing.prepare import prepare
+from processing.summary import build_summary
+from processing.timeline import build_timelines
+from processing.writer import write_json
 
-df = pd.read_csv('../data/my_dns_queries.csv')
+def main():
+    df = prepare(load_queries(CSV_FILE))
+    data = {
+        **build_summary(df),
+        'histogram': {'log': log_histogram(df), 'linear': linear_histogram(df)},
+        'breakdowns': build_breakdowns(df),
+        'timeline': build_timelines(df),
+        **build_outliers(df),
+    }
+    write_json(data, JSON_FILE)
+    meta = data['meta']
+    print(f"Processed {meta['total']:,} queries ({meta['timed']:,} with a reply time)")
+    print(f"Distribution data saved to {JSON_FILE}")
 
-df['reply_time_ms'] = df['reply_time'] * 1000
-
-bins = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, float('inf')]
-labels = [
-    '0-10ms', '10-20ms', '20-30ms', '30-40ms', '40-50ms', 
-    '50-60ms', '60-70ms', '70-80ms', '80-90ms', '90-100ms', '100ms+'
-]
-
-df['reply_time_bin'] = pd.cut(
-    df['reply_time_ms'],
-    bins=bins,
-    labels=labels,
-    right=False
-)
-
-bin_counts = df['reply_time_bin'].value_counts().sort_index().reset_index()
-bin_counts.columns = ['bin', 'count']
-
-data = bin_counts.to_dict(orient='records')
-
-with open('reply_time_distribution.json', 'w') as f:
-    json.dump(data, f)
+if __name__ == '__main__':
+    main()

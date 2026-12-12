@@ -1,145 +1,235 @@
-const margin = { top: 20, right: 100, bottom: 50, left: 60 },
-  width = window.innerWidth - margin.left - margin.right,
-  height = 500 - margin.top - margin.bottom;
+import { renderBreakdowns } from "./js/breakdowns.js";
+import { PRESETS, VIEWS } from "./js/config.js";
+import { hoursInRange, loadData } from "./js/data.js";
+import { renderDetails } from "./js/details.js";
+import { duration, shortHour } from "./js/format.js";
+import { renderProfile } from "./js/profile.js";
+import { RANKINGS, renderRankings } from "./js/rankings.js";
+import { renderStats, renderSubtitle } from "./js/stats.js";
+import { initTheme } from "./js/theme.js";
+import { createTimeline } from "./js/timeline.js";
+import { createTooltip } from "./js/tooltip.js";
 
-const svg = d3
-  .select("#chart")
-  .append("svg")
-  .attr("width", width + margin.left + margin.right)
-  .attr("height", height + margin.top + margin.bottom)
-  .append("g")
-  .attr("transform", `translate(${margin.left},${margin.top})`);
+const state = {
+  view: "volume",
+  preset: "7d",
+  range: null,
+  log: false,
+  hidden: new Set(),
+  pinned: null,
+  rank: "busiest",
+};
 
-const tooltip = d3.select("#tooltip");
-const parseDate = d3.timeParse("%Y-%m-%dT%H:%M:%S");
-const x = d3.scaleTime().range([0, width]);
+const $ = (id) => document.getElementById(id);
+const els = {
+  subtitle: $("subtitle"),
+  stats: $("stats"),
+  viewSelect: $("view-select"),
+  rangeButtons: $("range-buttons"),
+  scaleControl: $("scale-control"),
+  scaleButtons: $("scale-buttons"),
+  chartTitle: $("chart-title"),
+  chartDesc: $("chart-desc"),
+  legend: $("legend"),
+  focus: $("focus"),
+  context: $("context"),
+  rangeLabel: $("range-label"),
+  details: $("details"),
+  profile: $("profile"),
+  rankButtons: $("rank-buttons"),
+  rankings: $("rankings"),
+  breakdowns: $("breakdowns"),
+  themeToggle: $("theme-toggle"),
+};
 
-const metrics = [
-  {
-    key: "avg_reply_time",
-    label: "Avg Reply Time",
-    color: "steelblue",
-    format: (d) => (d * 1000).toFixed(3) + " ms",
+const tooltip = createTooltip($("tooltip"));
+let data = null;
+
+const timeline = createTimeline(els.focus, els.context, {
+  onHover: (html, point) => tooltip.show(html, point),
+  onLeave: () => tooltip.hide(),
+  onPin: (hour) => pin(hour),
+  onBrush(range) {
+    state.preset = range ? null : "all";
+    state.range = range || presetRange("all");
+    syncSegmented();
+    updateRange();
   },
-  {
-    key: "min_reply_time",
-    label: "Min Reply Time",
-    color: "green",
-    format: (d) => (d * 1000).toFixed(3) + " ms",
-  },
-  {
-    key: "max_reply_time",
-    label: "Max Reply Time",
-    color: "red",
-    format: (d) => (d * 1000).toFixed(3) + " ms",
-  },
-  {
-    key: "median_reply_time",
-    label: "Median Reply Time",
-    color: "orange",
-    format: (d) => (d * 1000).toFixed(3) + " ms",
-  },
-  {
-    key: "error_rate",
-    label: "Error Rate",
-    color: "purple",
-    format: (d) => (d * 100).toFixed(2) + "%",
-  },
-  {
-    key: "query_count",
-    label: "Query Count",
-    color: "brown",
-    format: (d) => d,
-  },
-];
+});
 
-d3.json("hourly_metrics.json")
-  .then((data) => {
-    data.forEach((d) => {
-      d.hour = parseDate(d.hour);
-      d.avg_reply_time = +d.avg_reply_time;
-      d.min_reply_time = +d.min_reply_time;
-      d.max_reply_time = +d.max_reply_time;
-      d.median_reply_time = +d.median_reply_time;
-      d.error_rate = +d.error_rate;
-      d.query_count = +d.query_count;
-    });
+function presetRange(key) {
+  const preset = PRESETS.find((p) => p.key === key);
+  const end = data.last;
+  return [Math.max(data.first, end - (preset.hours - 1) * 3600), end];
+}
 
-    x.domain(d3.extent(data, (d) => d.hour));
+function pin(hour) {
+  state.pinned = hour && (!state.pinned || state.pinned.t !== hour.t) ? hour : null;
+  renderFocus();
+  showDetails();
+  showRankings();
+}
 
-    metrics.forEach((metric) => {
-      const metricExtent = d3.extent(data, (d) => d[metric.key]);
-      const y = d3.scaleLinear().domain(metricExtent).range([height, 0]).nice();
+function syncSegmented() {
+  els.rangeButtons
+    .querySelectorAll("button")
+    .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === state.preset)));
+  els.scaleButtons
+    .querySelectorAll("button")
+    .forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.value === "log") === state.log)));
+  els.rankButtons
+    .querySelectorAll("button")
+    .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === state.rank)));
+}
 
-      const lineGen = d3
-        .line()
-        .x((d) => x(d.hour))
-        .y((d) => y(d[metric.key]));
+function renderLegend() {
+  const view = VIEWS[state.view];
+  if (view.series.length < 2) {
+    els.legend.innerHTML = "";
+    return;
+  }
+  els.legend.innerHTML = view.series
+    .map(
+      (s) => `<button type="button" class="legend-item" data-key="${s.key}" aria-pressed="${!state.hidden.has(s.key)}"><span class="swatch" style="background:${s.color}"></span>${s.label}</button>`,
+    )
+    .join("");
+  els.legend.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("click", () => {
+      const key = b.dataset.key;
+      const visible = view.series.filter((s) => !state.hidden.has(s.key));
+      if (state.hidden.has(key)) state.hidden.delete(key);
+      else if (visible.length > 1) state.hidden.add(key);
+      renderLegend();
+      renderFocus();
+    }),
+  );
+}
 
-      svg
-        .append("path")
-        .datum(data)
-        .attr("class", `line metric-${metric.key}`)
-        .attr("d", lineGen)
-        .attr("stroke", metric.color);
+function renderFocus() {
+  timeline.renderFocus({ view: VIEWS[state.view], hidden: state.hidden, log: state.log, range: state.range, pinned: state.pinned });
+}
 
-      svg
-        .selectAll(`.dot-${metric.key}`)
-        .data(data)
-        .enter()
-        .append("circle")
-        .attr("class", `dot metric-${metric.key}`)
-        .attr("cx", (d) => x(d.hour))
-        .attr("cy", (d) => y(d[metric.key]))
-        .attr("r", 5)
-        .attr("fill", "transparent")
-        .attr("opacity", 0)
-        .on("mouseover", (event, d) => {
-          tooltip.transition().duration(200).style("opacity", 0.9);
-          tooltip
-            .html(
-              `<strong>${metric.label}</strong><br>Hour: ${d3.timeFormat(
-                "%Y-%m-%d %H:%M"
-              )(d.hour)}<br>Value: ${metric.format(d[metric.key])}`
-            )
-            .style("left", event.pageX + 10 + "px")
-            .style("top", event.pageY - 28 + "px");
-        })
-        .on("mouseout", () => {
-          tooltip.transition().duration(500).style("opacity", 0);
-        });
-    });
+function showDetails() {
+  const inRange = hoursInRange(data.hours, state.range);
+  const hour = state.pinned || d3.greatest(inRange.filter((h) => !h.missing), (h) => h.queries);
+  renderDetails(els.details, hour, {
+    typical: data.typical,
+    isPinned: Boolean(state.pinned),
+    onClear: () => pin(null),
+  });
+}
 
-    svg
-      .append("g")
-      .attr("class", "axis x-axis")
-      .attr("transform", `translate(0, ${height})`)
-      .call(d3.axisBottom(x));
+function showRankings() {
+  renderRankings(els.rankings, hoursInRange(data.hours, state.range), state.rank, {
+    pinned: state.pinned,
+    onPick: (hour) => {
+      pin(hour);
+      if (hour.t < state.range[0] || hour.t > state.range[1]) return;
+      els.details.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    },
+  });
+}
 
-    const toggleContainer = d3.select("#toggle-controls");
-    metrics.forEach((metric) => {
-      const label = toggleContainer
-        .append("label")
-        .attr("for", "toggle-" + metric.key);
-      label
-        .append("input")
-        .attr("type", "checkbox")
-        .attr("id", "toggle-" + metric.key)
-        .property("checked", true)
-        .on("change", function () {
-          const isChecked = this.checked;
-          d3.selectAll(".metric-" + metric.key).style(
-            "display",
-            isChecked ? null : "none"
-          );
-        });
-      label
-        .append("span")
-        .attr("class", "legend-color")
-        .style("background-color", metric.color);
-      label.append("span").text(" " + metric.label);
-    });
+function updateView() {
+  const view = VIEWS[state.view];
+  els.chartTitle.textContent = view.label;
+  els.chartDesc.textContent = view.description;
+  els.scaleControl.hidden = !view.logable;
+  renderLegend();
+  renderFocus();
+}
+
+function updateRange() {
+  const inRange = hoursInRange(data.hours, state.range);
+  const [a, b] = state.range.map((t) => new Date(t * 1000));
+  els.rangeLabel.textContent = `${shortHour(a)} – ${shortHour(b)} · ${duration(inRange.length)}`;
+  renderStats(els.stats, inRange);
+  renderFocus();
+  renderProfile(els.profile, inRange, tooltip);
+  showDetails();
+  showRankings();
+}
+
+function renderAll() {
+  if (!data) return;
+  tooltip.hide();
+  timeline.renderContext(data.hours, state.range);
+  updateView();
+  updateRange();
+}
+
+function initControls() {
+  els.viewSelect.innerHTML = Object.entries(VIEWS)
+    .map(([key, v]) => `<option value="${key}">${v.label}</option>`)
+    .join("");
+  els.viewSelect.value = state.view;
+  els.viewSelect.addEventListener("change", () => {
+    state.view = els.viewSelect.value;
+    updateView();
+  });
+
+  els.rangeButtons.innerHTML = PRESETS.map((p) => `<button type="button" data-value="${p.key}">${p.label}</button>`).join("");
+  els.rangeButtons.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.preset = b.dataset.value;
+      state.range = presetRange(state.preset);
+      timeline.setBrush(state.range);
+      syncSegmented();
+      updateRange();
+    }),
+  );
+
+  els.scaleButtons.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.log = b.dataset.value === "log";
+      syncSegmented();
+      renderFocus();
+    }),
+  );
+
+  els.rankButtons.innerHTML = Object.entries(RANKINGS)
+    .map(([key, r]) => `<button type="button" data-value="${key}">${r.label}</button>`)
+    .join("");
+  els.rankButtons.querySelectorAll("button").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.rank = b.dataset.value;
+      syncSegmented();
+      showRankings();
+    }),
+  );
+
+  syncSegmented();
+}
+
+let lastWidth = 0;
+let frame = 0;
+new ResizeObserver(([entry]) => {
+  const width = Math.round(entry.contentRect.width);
+  if (width === lastWidth) return;
+  lastWidth = width;
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(renderAll);
+}).observe(els.focus);
+
+let lastProfileSize = "";
+new ResizeObserver(([entry]) => {
+  const size = `${Math.round(entry.contentRect.width)}x${Math.round(entry.contentRect.height)}`;
+  if (size === lastProfileSize || !data || !state.range) return;
+  lastProfileSize = size;
+  requestAnimationFrame(() => renderProfile(els.profile, hoursInRange(data.hours, state.range), tooltip));
+}).observe(els.profile);
+
+initTheme(els.themeToggle, renderAll);
+initControls();
+
+loadData()
+  .then((loaded) => {
+    data = loaded;
+    state.range = presetRange(state.preset);
+    renderSubtitle(els.subtitle, data);
+    renderBreakdowns(els.breakdowns, data.meta);
+    renderAll();
   })
   .catch((error) => {
-    console.error("Error loading data:", error);
+    els.focus.innerHTML = `<div class="error">Could not load <code>hourly_metrics.json</code>. Run <code>python3 app.py</code> first, then serve this folder over HTTP.<br><span class="muted">${error.message}</span></div>`;
   });

@@ -1,0 +1,10 @@
+export const JSON_FILE = "tlds_blocked_counts.json";
+export const MIN_FONT_SIZE = 10;
+export const MAX_FONT_SIZE = 96;
+export const DEFAULT_WORD_LIMIT = 150;
+export const ZOOM_EXTENT = [0.5, 12];
+export const ZOOM_STEP = 1.5;
+export const TOP_BAR_COUNT = 15;
+export const SUFFIX_SLOTS = 8;
+export const CLOUD_FONT = "'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif";
+export const LAYOUT_SEED = 7;

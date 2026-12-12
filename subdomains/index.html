@@ -1,12 +1,153 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Subdomains</title>
     <link rel="stylesheet" href="main.css" />
-    <title>D3 Tree Visualization</title>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
   </head>
   <body>
-    <script src="https://d3js.org/d3.v6.min.js"></script>
-    <script src="main.js"></script>
+    <div class="app">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Subdomain explorer</p>
+          <h1 id="domain-name">Loading…</h1>
+          <p class="subtitle">
+            Every hostname queried beneath this domain, arranged as a hierarchy
+            with traffic, outcomes, clients and latency rolled up at each level.
+          </p>
+        </div>
+        <p class="source" id="source-note"></p>
+      </header>
+
+      <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+      <section class="toolbar" aria-label="Controls">
+        <label class="control control-search">
+          <span>Search <output id="search-status"></output></span>
+          <input id="search" type="search" placeholder="Find a hostname… (press /)" autocomplete="off" />
+        </label>
+        <label class="control">
+          <span>Color by</span>
+          <select id="color-by"></select>
+        </label>
+        <label class="control">
+          <span>Size by</span>
+          <select id="size-by"></select>
+        </label>
+        <div class="control">
+          <span>Tree</span>
+          <div class="button-group">
+            <button type="button" id="expand-level">Expand level</button>
+            <button type="button" id="expand-all">Expand all</button>
+            <button type="button" id="collapse-all">Collapse</button>
+            <button type="button" id="fit" title="Fit tree to view (F)">Fit</button>
+          </div>
+        </div>
+      </section>
+
+      <main class="layout">
+        <section class="panel tree-panel" aria-labelledby="tree-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="tree-title">Hierarchy</h2>
+              <p class="panel-note">
+                Circle size follows the chosen measure, link width follows query volume, and the number beside each label is its total queries.
+              </p>
+            </div>
+          </div>
+          <div class="tree" id="tree"></div>
+          <div class="tree-foot">
+            <p class="hint">
+              Click a node to select it and expand or collapse it. Scroll to zoom, drag to pan.
+              Keys: <kbd>/</kbd> search <kbd>F</kbd> fit <kbd>⌫</kbd> parent
+            </p>
+            <div class="color-legend" id="color-legend"></div>
+          </div>
+        </section>
+
+        <aside class="panel details" id="details" aria-live="polite"></aside>
+      </main>
+
+      <section class="charts">
+        <section class="panel panel-wide" aria-labelledby="daily-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="daily-title">Daily queries by outcome</h2>
+              <p class="panel-note" id="daily-note"></p>
+            </div>
+            <div class="chart-legend" id="outcome-legend"></div>
+          </div>
+          <div class="chart" id="daily-chart"></div>
+        </section>
+        <section class="panel panel-fill" aria-labelledby="hourly-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="hourly-title">By hour of day</h2>
+              <p class="panel-note" id="hourly-note"></p>
+            </div>
+          </div>
+          <div class="chart chart-fill" id="hourly-chart"></div>
+        </section>
+        <section class="panel panel-full" aria-labelledby="icicle-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="icicle-title">Query share by level</h2>
+              <p class="panel-note" id="icicle-note"></p>
+            </div>
+          </div>
+          <div class="icicle" id="icicle"></div>
+        </section>
+        <section class="panel panel-full table-panel" aria-labelledby="table-title">
+          <div class="panel-head">
+            <div>
+              <h2 id="table-title">All hostnames</h2>
+              <p class="panel-note" id="table-status"></p>
+            </div>
+            <label class="control control-inline">
+              <span>Show</span>
+              <select id="table-filter">
+                <option value="all">Every level</option>
+                <option value="hosts">Queried hostnames</option>
+                <option value="leaves">Leaves only</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-scroll">
+            <table class="host-table">
+              <thead id="table-head"></thead>
+              <tbody id="table-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <footer class="notes">
+        <h2>About this data</h2>
+        <ul>
+          <li>
+            Each level totals every query for that name and all names beneath it, so
+            <code>docs.example.com</code> also counts toward <code>example.com</code>.
+            <b>Direct</b> counts only queries for that exact name.
+          </li>
+          <li>
+            Nodes drawn with a dashed outline and tagged <span class="tag">group</span> were never
+            queried themselves; they exist only because deeper hostnames share that label.
+          </li>
+          <li>
+            <b>Cached</b> answers came from Pi-hole's cache, <b>forwarded</b> ones went to an upstream
+            resolver, and <b>blocked</b> covers gravity, regex, denylist and upstream blocks.
+            Upstream latency uses forwarded queries only.
+          </li>
+          <li>
+            Days and hours use the local time zone of the machine that ran <code>app.py</code>.
+            Large branches show their busiest 40 children first; click <i>more</i> to reveal the rest.
+          </li>
+        </ul>
+      </footer>
+    </div>
+    <div class="tooltip" id="tooltip" role="tooltip"></div>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

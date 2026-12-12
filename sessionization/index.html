@@ -11,20 +11,20 @@
   <body>
     <header>
       <div class="title">
+        <div class="logo" aria-hidden="true">
+          <span></span><span></span><span></span>
+        </div>
         <div>
-          <h1>
-            Pi-hole DNS Sessions
-            <span style="opacity: 0.7">v2.0</span>
-          </h1>
-          <div class="sub">transitions.json + sessions.json</div>
+          <h1>Pi-hole DNS Sessions <span class="version">v2.1</span></h1>
+          <div class="sub" id="headerSub">Domain-to-domain transitions within browsing sessions</div>
         </div>
       </div>
 
       <div class="header-stats" id="headerStats"></div>
 
       <div class="header-actions">
-        <button class="btn small ghost" id="resetView">Reset view</button>
-        <button class="btn small ghost" id="reheat">Reheat</button>
+        <button class="btn small ghost" id="resetView" title="Reset zoom and pan">Reset view</button>
+        <button class="btn small ghost" id="reheat" title="Re-run the force layout">Reheat</button>
         <button class="btn small" id="exportPNG">Export PNG</button>
       </div>
     </header>
@@ -32,77 +32,59 @@
     <div class="wrap">
       <aside class="panel left">
         <div class="block">
-          <h3>
-            Data files
-            <span class="small mono">/out</span>
-          </h3>
-          <div class="desc">
-            Put these next to this HTML file (or update paths):
-          </div>
-          <div class="chips">
-            <div class="chip">out/transitions.json</div>
-            <div class="chip">out/sessions.json</div>
-            <div class="chip">out/transitions_by_client.json</div>
-          </div>
+          <h3>Graph in view <span class="tag" id="viewScope">All clients</span></h3>
+          <div class="kpi three" id="viewKpis"></div>
+          <div class="view-facts" id="viewFacts"></div>
+          <div class="active-filters" id="activeFilters"></div>
         </div>
 
         <div class="block">
           <h3>Filters & layout</h3>
 
-          <label>Search domain (keeps neighbors too)</label>
+          <label for="searchDomain">Search domain <span class="hint">keeps neighbors too</span></label>
           <input
             id="searchDomain"
             type="text"
             placeholder="youtube, googlevideo, doubleclick..."
+            list="domainOptions"
+            autocomplete="off"
           />
+          <datalist id="domainOptions"></datalist>
 
-          <label style="margin-top: 10px">Client</label>
+          <label for="clientSelect">Client</label>
           <select id="clientSelect">
             <option value="__all__">All clients</option>
           </select>
 
-          <div class="row" style="margin-top: 10px">
+          <div class="row">
             <div>
-              <label>Min edge weight</label>
+              <label for="minEdge">Min edge weight</label>
               <input id="minEdge" type="range" min="1" max="50" value="1" />
-              <div class="small">>= <span id="minEdgeVal">1</span></div>
+              <div class="small">≥ <span id="minEdgeVal">1</span></div>
             </div>
             <div>
-              <label>Max nodes</label>
-              <input
-                id="maxNodes"
-                type="range"
-                min="25"
-                max="400"
-                value="140"
-              />
-              <div class="small"><= <span id="maxNodesVal">140</span></div>
+              <label for="maxNodes">Max nodes</label>
+              <input id="maxNodes" type="range" min="25" max="400" value="140" />
+              <div class="small">≤ <span id="maxNodesVal">140</span></div>
             </div>
           </div>
 
-          <div class="row" style="margin-top: 10px">
+          <div class="row">
             <div>
-              <label>Layout strength</label>
-              <input
-                id="strength"
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value="0.6"
-              />
+              <label for="strength">Layout strength</label>
+              <input id="strength" type="range" min="0" max="1" step="0.05" value="0.6" />
               <div class="small"><span id="strengthVal">0.6</span></div>
             </div>
             <div>
-              <label>Link distance</label>
+              <label for="linkDist">Link distance</label>
               <input id="linkDist" type="range" min="20" max="220" value="90" />
               <div class="small"><span id="linkDistVal">90</span> px</div>
             </div>
           </div>
 
-          <div class="row" style="margin-top: 10px">
+          <div class="row">
             <div>
-              <label>Show labels</label>
+              <label for="labelMode">Show labels</label>
               <select id="labelMode">
                 <option value="auto" selected>Auto (top nodes)</option>
                 <option value="all">All nodes</option>
@@ -110,123 +92,172 @@
               </select>
             </div>
             <div>
-              <label>Link opacity</label>
-              <input
-                id="linkOpacity"
-                type="range"
-                min="0.1"
-                max="1"
-                step="0.05"
-                value="0.7"
-              />
+              <label for="linkOpacity">Link opacity</label>
+              <input id="linkOpacity" type="range" min="0.1" max="1" step="0.05" value="0.7" />
               <div class="small"><span id="linkOpacityVal">0.7</span></div>
             </div>
           </div>
 
-          <div class="row" style="margin-top: 10px">
+          <div class="row buttons">
             <button class="btn" id="clearFocusBtn">Clear focus</button>
             <button class="btn" id="clearSearchBtn">Clear search</button>
           </div>
         </div>
 
         <div class="block">
-          <h3>How to use</h3>
-          <ul class="small">
-            <li>Scroll/zoom with mousewheel or trackpad.</li>
-            <li>Drag nodes to pin; double-click to unpin.</li>
-            <li>Click node → context & sessions.</li>
-            <li><span class="mono">Shift</span>+Click → focus neighborhood.</li>
+          <h3>How to read this</h3>
+          <ul class="howto">
+            <li><b>Nodes</b> are domains; size is total queries.</li>
+            <li><b>Arrows</b> point from one domain to the next one queried in the same session. Width is how often that happened.</li>
+            <li><b>Color</b> is out/in balance: sources start chains, sinks end them.</li>
+            <li>Hover a node to light up its neighborhood. Click to inspect. <kbd>Shift</kbd>+click to focus. Drag to pin, double-click to unpin. <kbd>Esc</kbd> clears everything.</li>
           </ul>
+          <div class="files small">
+            Data:
+            <span class="mono">out/transitions.json</span>,
+            <span class="mono">out/sessions.json</span>,
+            <span class="mono">out/transitions_by_client.json</span>
+          </div>
         </div>
       </aside>
 
       <main id="chart">
+        <div class="loading" id="loading">
+          <div class="spinner"></div>
+          <div>Loading sessions…</div>
+        </div>
+
         <div class="tooltip" id="tooltip"></div>
 
-        <div class="legend">
-          <span><b>Node size</b> = total queries</span>
-          <span><b>Link width</b> = transition count</span>
-          <span><b>Color</b> = out-in balance</span>
-        </div>
+        <div class="legend" id="legend"></div>
 
-        <div class="mini-hint">
-          <div><kbd>Shift</kbd> + click = focus</div>
-          <div><kbd>Double-click</kbd> node = unpin</div>
-        </div>
+        <div class="mini-hint" id="focusBanner" hidden></div>
       </main>
 
       <aside class="panel right">
-        <div class="block">
-          <h3>Selection</h3>
-          <div id="selectionEmpty" class="small">
-            Click a node to inspect context.
+        <div id="overview">
+          <div class="block">
+            <h3>Session overview <span class="tag" id="ovScope">All clients</span></h3>
+            <div class="kpi" id="ovKpis"></div>
           </div>
 
-          <div id="selection" style="display: none">
-            <div class="kpi">
-              <div class="item">
-                <div class="val mono" id="selDomain">—</div>
-                <div class="lab">Domain</div>
+          <div class="block">
+            <h3>Sessions per day</h3>
+            <div class="chart-box" id="ovDaily"></div>
+            <div class="caption" id="ovDailyCaption"></div>
+          </div>
+
+          <div class="block">
+            <div class="split">
+              <div>
+                <h3>Start hour</h3>
+                <div class="chart-box" id="ovHours"></div>
+                <div class="caption" id="ovHoursCaption"></div>
               </div>
-              <div class="item">
-                <div class="val" id="selCount">—</div>
-                <div class="lab">Total queries</div>
-              </div>
-              <div class="item">
-                <div class="val" id="selIn">—</div>
-                <div class="lab">Predecessors (in)</div>
-              </div>
-              <div class="item">
-                <div class="val" id="selOut">—</div>
-                <div class="lab">Successors (out)</div>
+              <div>
+                <h3>Weekday</h3>
+                <div class="chart-box" id="ovWeekdays"></div>
+                <div class="caption" id="ovWeekdaysCaption"></div>
               </div>
             </div>
+          </div>
 
-            <div class="hr"></div>
+          <div class="block">
+            <h3>Session length</h3>
+            <div class="chart-box" id="ovDurations"></div>
+            <div class="caption" id="ovDurationsCaption"></div>
+          </div>
 
-            <div class="list-grid">
-              <div class="list">
-                <h4>Top predecessors</h4>
-                <div id="predList"></div>
+          <div class="block">
+            <h3>Most frequent domains <span class="hint">steps · session coverage</span></h3>
+            <div class="bar-list" id="ovTopDomains"></div>
+          </div>
+
+          <div class="block">
+            <h3>Strongest transitions <span class="hint">count · P(next)</span></h3>
+            <div class="bar-list" id="ovTopTransitions"></div>
+          </div>
+
+          <div class="block">
+            <div class="split">
+              <div>
+                <h3>Session openers</h3>
+                <div class="bar-list compact" id="ovEntry"></div>
               </div>
-              <div class="list">
-                <h4>Top successors</h4>
-                <div id="succList"></div>
+              <div>
+                <h3>Session closers</h3>
+                <div class="bar-list compact" id="ovExit"></div>
               </div>
             </div>
+          </div>
 
-            <div class="hr"></div>
+          <div class="block">
+            <h3>Clients <span class="hint">click to filter</span></h3>
+            <div class="bar-list" id="ovClients"></div>
+          </div>
+        </div>
 
-            <div>
-              <h3 style="margin: 0 0 6px">Session footprint</h3>
-              <div class="small">
-                How often this domain appears across time.
-              </div>
-              <div class="sparkline" id="sparkline"></div>
+        <div id="selection" hidden>
+          <div class="block sel-head">
+            <div class="sel-top">
+              <button class="btn small ghost" id="backToOverview">← Overview</button>
+              <span class="tag" id="selRank">#—</span>
             </div>
-
-            <div class="hr"></div>
-
-            <div class="row">
+            <div class="sel-domain mono" id="selDomain">—</div>
+            <div class="sel-role" id="selRole"></div>
+            <div class="share">
+              <div class="share-track"><div class="share-fill" id="selShareBar"></div></div>
+              <div class="small" id="selShareText"></div>
+            </div>
+            <div class="row buttons">
               <button class="btn" id="focusBtn">Focus node</button>
               <button class="btn" id="centerNodeBtn">Center on node</button>
+              <button class="btn" id="searchNodeBtn">Search for this</button>
             </div>
+          </div>
 
-            <div class="hr"></div>
+          <div class="block">
+            <h3>Profile</h3>
+            <div class="kpi three" id="selKpis"></div>
+          </div>
 
-            <div>
-              <h3 style="margin: 0 0 8px">Sessions containing this domain</h3>
-              <div class="small" style="margin-bottom: 6px">
-                Showing top <span id="sessionLimitLabel">8</span> sessions by
-                relevance
+          <div class="block">
+            <h3>Came from <span class="hint">count · P(prev)</span></h3>
+            <div class="bar-list" id="predList"></div>
+          </div>
+
+          <div class="block">
+            <h3>Went to next <span class="hint">count · P(next)</span></h3>
+            <div class="bar-list" id="succList"></div>
+          </div>
+
+          <div class="block">
+            <h3>Session footprint <span class="hint">sessions containing this domain</span></h3>
+            <div class="chart-box" id="sparkline"></div>
+            <div class="caption" id="sparkCaption"></div>
+            <div class="split">
+              <div>
+                <h3 class="sub-h">Start hour</h3>
+                <div class="chart-box" id="selHours"></div>
               </div>
-              <div id="sessionsList"></div>
+              <div>
+                <h3 class="sub-h">Clients</h3>
+                <div class="bar-list compact" id="selClients"></div>
+              </div>
             </div>
+          </div>
+
+          <div class="block">
+            <h3>
+              Sessions containing this domain
+              <span class="hint">top <span id="sessionLimitLabel">8</span> of <span id="sessionTotal">0</span></span>
+            </h3>
+            <div id="sessionsList"></div>
           </div>
         </div>
       </aside>
     </div>
 
-    <script src="main.js"></script>
+    <script type="module" src="main.js"></script>
   </body>
 </html>
